@@ -1,0 +1,17 @@
+# Compiled-from-source vs apt, for sqlite3 (a command-line binary).
+#   compiled: /compiled/sqlite3   apt: /usr/bin/sqlite3
+# Built from the single-file amalgamation, the standard way to compile sqlite.
+
+FROM debian:bookworm-slim AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl unzip && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN curl -fsSL -o amalg.zip https://www.sqlite.org/2024/sqlite-amalgamation-3450100.zip \
+    && unzip -q amalg.zip
+RUN cd sqlite-amalgamation-3450100 \
+    && gcc -O2 shell.c sqlite3.c -o /artifact -lpthread -ldl -lm
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends sqlite3 && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /artifact /compiled/sqlite3
+CMD ["true"]

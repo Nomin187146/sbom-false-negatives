@@ -1,0 +1,112 @@
+# Dockerfile.comprehensive-test
+# ================================
+# Deliberately engineered to trigger every check in the wrapper tool at
+# least once, across three ecosystems, using packages unrelated to the
+# thesis's original openssl/redis test cases except where noted.
+#
+# Section-by-section, what each part is for:
+#   1. Compiled + UPX-packed openssl        -> unclassified/structural
+#                                               analysis, package
+#                                               registration check,
+#                                               fuzzy hash verification
+#                                               (openssl kept deliberately,
+#                                               see chapter note on why)
+#   2. Ghost package entry (tree)            -> ghost package detection
+#   3. Missing-metadata Python package       -> sandboxed runtime
+#      (click, dist-info removed)               introspection
+#   4. Missing-metadata Node package         -> sandboxed runtime
+#      (chalk, package.json removed)            introspection
+#   5. Version-spoofed npm package           -> metadata self-consistency
+#      (lodash, version edited but
+#       lockfile resolved URL untouched)
+#   6. Shell-script entrypoint               -> entrypoint opacity flag
+#   7. Normal, unmanipulated packages        -> clean baseline contrast
+#      (jq, sqlite3, requests, express)         within the same image
+
+# ---- Stage 1: compile and UPX-pack openssl (section 1) ----
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    build-essential \
+    wget \
+    xz-utils \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 \
+    https://github.com/openssl/openssl.git . \
+    && ./config --prefix=/usr/local/openssl \
+    && make -j$(nproc) \
+    && make install_sw
+
+RUN ARCH=$(uname -m) \
+    && case "$ARCH" in \
+         aarch64) UPX_ARCH=arm64_linux ;; \
+         x86_64)  UPX_ARCH=amd64_linux ;; \
+         *) echo "unsupported arch: $ARCH" && exit 1 ;; \
+       esac \
+    && wget -q "https://github.com/upx/upx/releases/download/v4.2.1/upx-4.2.1-${UPX_ARCH}.tar.xz" \
+    && tar -xf upx-4.2.1-*.tar.xz \
+    && ./upx-4.2.1-*/upx --best /usr/local/openssl/bin/openssl
+
+# ---- Stage 2: final image ----
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    jq \
+    sqlite3 \
+    tree \
+    python3 \
+    python3-pip \
+    wget \
+    xz-utils \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node.js via official static binary, NOT apt's nodejs/npm packages, which
+# bundle Debian's own npm build toolchain (webpack, babel, hundreds of
+# their own dependencies) directly inside the package. See
+# Dockerfile.baseline for the full explanation.
+RUN ARCH=$(uname -m) \
+    && case "$ARCH" in \
+         aarch64) NODE_ARCH=arm64 ;; \
+         x86_64)  NODE_ARCH=x64 ;; \
+         *) echo "unsupported arch: $ARCH" && exit 1 ;; \
+       esac \
+    && wget -qO- "https://nodejs.org/dist/v20.11.0/node-v20.11.0-linux-${NODE_ARCH}.tar.xz" \
+       | tar -xJ -C /usr/local --strip-components=1
+
+# Section 1: the UPX-packed, unregistered compiled binary
+COPY --from=builder /usr/local/openssl/bin/openssl /usr/local/bin/openssl
+
+# Section 2: ghost package entry — real dpkg record, no real file behind it.
+# tree is genuinely installed above (so its metadata is completely real),
+# then its actual binary is deleted afterward, leaving Syft's dpkg-based
+# detection reporting a package that no longer has a file on disk.
+RUN rm -f /usr/bin/tree
+
+# Section 3: Python packages with variety — click gets metadata removed,
+# flask and requests are left normal, for a clean contrast within the
+# same image
+RUN pip3 install --break-system-packages --no-cache-dir click==8.1.7 flask==3.0.0 requests==2.31.0 \
+    && find / -type d -iname "click-*.dist-info" -exec rm -rf {} + 2>/dev/null || true
+
+# Section 5 setup + Section 4: Node packages
+WORKDIR /app
+RUN npm init -y \
+    && npm install express@4.18.2 axios@1.6.2 lodash@4.17.21 chalk@4.1.2
+
+# Section 4: Node package with metadata removed, source left intact
+RUN rm -f /app/node_modules/chalk/package.json
+
+# Section 5: version-spoofed npm package — version field edited, but the
+# lockfile's resolved URL still points at the original, unpatched release,
+# reproducing RQ4 Case 2's residual inconsistency directly.
+RUN sed -i 's/"version": "4.17.21"/"version": "4.17.99"/' /app/node_modules/lodash/package.json
+
+# Section 6: shell-script entrypoint, rather than a direct binary reference
+RUN printf '#!/bin/sh\nexec "$@"\n' > /entrypoint.sh && chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["bash"]

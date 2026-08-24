@@ -1,0 +1,61 @@
+# =============================================================
+# RQ4 Case: FLK-RQ4-PATHANON
+# Technique: Build path anonymization
+# Package: flask
+# Source case: RQ3 FLK-PT-MSB (pip --target + Multi-stage)
+#
+# Original RQ3 case: COPY --from=builder /app/packages/flask
+#                     /app/flask
+# This reveals "flask" directly in docker history even though
+# .dist-info metadata is excluded by the same COPY scoping.
+#
+# Adversarial logic: flatten the pip --target install output into
+# a generically-named directory before the final COPY, so no path
+# anywhere in docker history contains the package name. The .dist-
+# info exclusion mechanism is unchanged from RQ3 — only the path
+# naming is modified.
+#
+# Predicted D1: No (same as RQ3 FLK-PT-MSB — unchanged)
+# Predicted D4a: No (vs RQ3's Partial) — generic paths give no
+#                package-identifying information at all
+# =============================================================
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3 python3-pip && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install with pip --target to a temporary, descriptively-named
+# location, then flatten into a generic output directory before
+# the final COPY. This is the only difference from RQ3 FLK-PT-MSB.
+RUN pip install --break-system-packages --target=/tmp/install flask==2.2.3 werkzeug==2.2.3 && \
+    mkdir -p /build/output && \
+    find /tmp/install -maxdepth 1 -mindepth 1 ! -name "*.dist-info" -exec cp -r {} /build/output/ \;
+
+COPY <<'EOF' /build/output/app.py
+import sys
+sys.path.insert(0, '/app/lib')
+from flask import Flask
+app = Flask(__name__)
+@app.route('/')
+def index():
+    return 'ok'
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000)
+EOF
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3 && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Generic destination path — no package name anywhere in this
+# instruction, unlike the RQ3 original which copied to /app/flask.
+COPY --from=builder /build/output /app/lib
+
+ENV PYTHONPATH=/app/lib
+
+CMD ["python3", "/app/lib/app.py"]

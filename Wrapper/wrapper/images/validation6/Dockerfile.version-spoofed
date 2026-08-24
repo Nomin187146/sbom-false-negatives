@@ -1,0 +1,12 @@
+# Round 6, seeded: real files, real records, edited version.
+#
+# diffutils ships cmp, diff, diff3 and sdiff and nothing of its own name, so
+# this again tests the package-to-executable lookup. The claimed version also
+# carries an epoch, which was a source of false positives until handled.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends diffutils tar && \
+    rm -rf /var/lib/apt/lists/* && \
+    sed -i '/^Package: diffutils$/,/^$/ s/^Version: .*/Version: 1:2.8.1-1/' \
+        /var/lib/dpkg/status
+CMD ["diff", "--version"]

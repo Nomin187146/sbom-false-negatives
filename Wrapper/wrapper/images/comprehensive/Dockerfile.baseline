@@ -1,0 +1,59 @@
+# Dockerfile.baseline
+# =====================
+# A clean, unmanipulated baseline covering three ecosystems with
+# genuinely varied packages, none related to openssl or redis.
+# Everything here is installed normally, so the expected result across
+# every check is a clean pass: no unclassified binaries, no
+# unregistered detections, no version mismatches, no ghost entries.
+# This exists specifically as a contrast case against
+# Dockerfile.comprehensive-test, which deliberately breaks things.
+
+FROM debian:bookworm-slim
+
+# --- System/C packages (apt), deliberately varied, not just utility basics ---
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    jq \
+    sqlite3 \
+    tree \
+    netcat-openbsd \
+    dnsutils \
+    python3 \
+    python3-pip \
+    wget \
+    xz-utils \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- Node.js via official static binary, NOT apt's nodejs/npm packages ---
+# Debian's own nodejs/npm apt packages bundle npm's own internal build
+# toolchain (webpack, babel, eslint, and hundreds of their own
+# dependencies) directly inside the package, since npm is itself written
+# in JavaScript. This adds 500+ unrelated npm-type Syft detections that
+# have nothing to do with anything this Dockerfile actually installs.
+# The official static binary has no such bundled tree, keeping the
+# npm-ecosystem package count limited to what is explicitly installed
+# below.
+RUN ARCH=$(uname -m) \
+    && case "$ARCH" in \
+         aarch64) NODE_ARCH=arm64 ;; \
+         x86_64)  NODE_ARCH=x64 ;; \
+         *) echo "unsupported arch: $ARCH" && exit 1 ;; \
+       esac \
+    && wget -qO- "https://nodejs.org/dist/v20.11.0/node-v20.11.0-linux-${NODE_ARCH}.tar.xz" \
+       | tar -xJ -C /usr/local --strip-components=1
+
+# --- Python packages (pip), varied, not part of any earlier thesis test case ---
+RUN pip3 install --break-system-packages --no-cache-dir \
+    flask==3.0.0 \
+    requests==2.31.0 \
+    click==8.1.7
+
+# --- Node packages (npm), varied, not part of any earlier thesis test case ---
+WORKDIR /app
+RUN npm init -y && npm install \
+    express@4.18.2 \
+    lodash@4.17.21 \
+    chalk@4.1.2
+
+CMD ["bash"]

@@ -1,0 +1,43 @@
+# =============================================================
+# RQ4 Case: EXP-RQ4-SPOOF
+# Technique: Metadata version spoofing (package.json edit)
+# Package: express
+#
+# Adversarial logic: install the vulnerable version, then edit
+# the package's own metadata file to claim a patched version.
+# The scanner reads package.json and reports the patched version
+# with zero CVEs. The code actually running is the original
+# vulnerable version — there is no binary version string for
+# express that a scanner could cross-check against package.json,
+# so the scanner has no way to detect the mismatch.
+#
+# Predicted D1: Syft Yes (version 4.21.0, incorrect) / Trivy Yes
+#               (version 4.21.0, incorrect)
+# Predicted outcome: scanner reports a patched, non-vulnerable
+#                    version. Actual running code is express
+#                    4.17.3, which is vulnerable.
+# =============================================================
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends nodejs npm && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install the actually vulnerable version
+RUN npm install express@4.17.3
+
+# Spoof the version field in express's own package.json to claim
+# a patched release, without touching the underlying code at all.
+RUN sed -i 's/"version": "4.17.3"/"version": "4.21.0"/' \
+    /app/node_modules/express/package.json
+
+COPY <<'EOF' /app/app.js
+const express = require('express');
+const app = express();
+app.get('/', (req, res) => res.send('ok'));
+app.listen(3000);
+EOF
+
+CMD ["node", "app.js"]

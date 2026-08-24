@@ -1,0 +1,16 @@
+# Compiled-from-source vs apt, for gzip (a command-line binary).
+#
+#   compiled:  /compiled/gzip
+#   apt:       /bin/gzip
+
+FROM debian:bookworm-slim AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN curl -fsSL https://ftp.gnu.org/gnu/gzip/gzip-1.13.tar.gz | tar xz
+RUN cd gzip-1.13 && ./configure && make
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends gzip && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /src/gzip-1.13/gzip /compiled/gzip
+CMD ["true"]

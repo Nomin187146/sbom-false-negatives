@@ -1,0 +1,18 @@
+# source ladder built 2026-08-18 15:07:18
+# builder image: debian:bookworm-slim   host arch: arm64
+# every version below was compiled in that one image, so the
+# references differ in upstream source and in nothing else.
+
+package,binary,version,sha256
+gzip,gzip,1.10,85299d74c65aa234c9456cb54d4f0d86f328610a673fa87c27c306debb261261
+gzip,gzip,1.12,815cbd762edbcc80aaf265d0d315a0b4993acc51b558b6bcbde75c028ba91115
+gzip,gzip,1.13,85fc0aff8680dcc31e5fd7f6825aa509ec1e2f1c1a5554e676f84275d114e8be
+xz,xz,5.2.5,62eeb528a3a9819226fa5a977229bbe024e01791d5a5f11d7bb8e96cbb27bb9a
+xz,xz,5.4.1,2de306bd8dddc877ec6def0c1d3d34c916fa85cbd7d29feb9f69bb329bf942e7
+xz,xz,5.8.1,a249b424871ed911304337831dd75cc229576a73b0743658eefe1123a3f30d7d
+zstd,zstd,1.4.8,c09ed2ae84b2325f8f500b0e05ce0b3132bbecf3d6b955bec88a95d3de05e5c2
+zstd,zstd,1.5.4,f02effc7a56772dccb18d7ba45c08c366c36ae21cbca0e2582b257078895179f
+zstd,zstd,1.5.7,a0f35d7dbb94df1bb51361c00517575a04f599b9093341347843be1fde904f9b
+sqlite3,sqlite3,3.34.1,5a1fbf1a3fdb1e7a29aecb07faf4b135e0c4b314f74cdbed4021b3fef8720c4a
+sqlite3,sqlite3,3.40.1,519a1725a575811e5a9272b2cf6f4ba2dd210a4350d390eb228137e2d8b1f694
+sqlite3,sqlite3,3.46.1,20ceb68b8c84b0e81de7ae5fccdfc1eadff50878e9c0b925e3f12c84142eca43

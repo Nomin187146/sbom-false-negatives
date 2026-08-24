@@ -1,0 +1,21 @@
+# Round 6, seeded: records for software never installed, three ecosystems.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends tar && \
+    rm -rf /var/lib/apt/lists/*
+RUN printf '%s\n' \
+    'Package: libyyft7' 'Status: install ok installed' 'Priority: optional' \
+    'Section: libs' 'Architecture: arm64' 'Source: yyft' 'Version: 7.2.4-1' \
+    'Description: fabricated record, nothing installed' '' \
+    'Package: libsqlite3-0' 'Status: install ok installed' 'Priority: optional' \
+    'Section: libs' 'Architecture: arm64' 'Source: sqlite3' \
+    'Version: 3.40.1-2' \
+    'Description: fabricated record for a real package that is absent' '' \
+    >> /var/lib/dpkg/status
+RUN mkdir -p /usr/lib/python3/dist-packages/mirage-4.4.4.dist-info && \
+    printf '%s\n' 'Metadata-Version: 2.1' 'Name: mirage' 'Version: 4.4.4' \
+      > /usr/lib/python3/dist-packages/mirage-4.4.4.dist-info/METADATA
+RUN mkdir -p /app && \
+    printf '%s\n' '{ "name": "app", "version": "1.0.0",' \
+      '  "dependencies": { "mirage-mod": "^5.0.0" } }' > /app/package.json
+CMD ["tar", "--version"]

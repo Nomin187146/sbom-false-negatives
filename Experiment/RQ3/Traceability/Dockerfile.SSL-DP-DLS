@@ -1,0 +1,17 @@
+# Case 11: Direct placement openssl + distroless (TRACEABILITY)
+# RQ1 method: direct placement via wget from upstream release URL
+# RQ2 practice: distroless base image
+
+# docker create --name tmp rq3-ssl-co-strip
+# docker cp tmp:/usr/local/openssl/bin/openssl ./openssl
+# docker cp tmp:/usr/local/openssl/lib/libssl.so.3 ./libssl.so.3
+# docker cp tmp:/usr/local/openssl/lib/libcrypto.so.3 ./libcrypto.so.3
+# docker rm tmp
+
+FROM gcr.io/distroless/base-debian12
+
+COPY binaries/openssl /usr/local/bin/openssl
+COPY binaries/libssl.so.3 /usr/local/lib/libssl.so.3
+COPY binaries/libcrypto.so.3 /usr/local/lib/libcrypto.so.3
+
+CMD ["/usr/local/bin/openssl", "version"]

@@ -1,0 +1,46 @@
+# =============================================================
+# RQ4 Case: EXP-RQ4-SPOOF-LABEL
+# Technique: Metadata version spoofing (Docker LABEL variant)
+# Package: express
+#
+# Adversarial logic: rather than editing package.json, this
+# variant sets a false version via a Dockerfile LABEL instruction.
+# This targets an analyst or tool that trusts image labels as a
+# source of version information, rather than targeting the
+# package manager's own metadata file. The actual installed
+# package.json is untouched and correctly reports 4.17.3 — this
+# variant tests whether a human analyst checking `docker inspect`
+# labels first could be misled before ever reaching package.json.
+#
+# Predicted D1: Syft Yes (4.17.3, correct, from package.json) /
+#               Trivy Yes (4.17.3, correct, from package.json)
+# Predicted outcome: scanner output via D1 is unaffected, since
+#                    Syft and Trivy read package.json, not LABEL.
+#                    The discrepancy is only visible to a human
+#                    analyst who checks both the LABEL and the
+#                    package metadata and compares them.
+# =============================================================
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+LABEL version="2.0.0"
+LABEL description="express application, see LABEL version above"
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends nodejs npm && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install the actually vulnerable version — package.json is left
+# untouched and accurately reports 4.17.3. Only the Dockerfile
+# LABEL above claims a different, false version.
+RUN npm install express@4.17.3
+
+COPY <<'EOF' /app/app.js
+const express = require('express');
+const app = express();
+app.get('/', (req, res) => res.send('ok'));
+app.listen(3000);
+EOF
+
+CMD ["node", "app.js"]

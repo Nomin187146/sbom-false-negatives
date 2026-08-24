@@ -1,0 +1,30 @@
+# Case: RED-CO-STRIP-DLS (COMPOSED)
+# RQ1 method: Compilation from source (git clone)
+# RQ2 practices: Binary stripping + Distroless
+# Hypothesis: Same as SSL-CO-STRIP-DLS. Version string not recoverable
+#             by static strings for redis regardless of strip status.
+#             Runtime execution expected to succeed via exec-form CMD.
+# Predicted D1: Syft Yes (binary) / Trivy No
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN git clone --branch 7.0.15 --depth 1 \
+    https://github.com/redis/redis.git . \
+    && make -j$(nproc) \
+    && make install
+
+# Strip the compiled binary
+RUN strip /usr/local/bin/redis-server
+
+FROM gcr.io/distroless/base-debian12
+
+COPY --from=builder /usr/local/bin/redis-server /usr/local/bin/redis-server
+
+CMD ["/usr/local/bin/redis-server", "--version"]

@@ -1,0 +1,43 @@
+# Round 7, seeded: Python packages present on disk with no metadata.
+#
+# The condition runtime introspection exists for, and the one no image in
+# rounds 2 to 6 contained. pip installs four packages normally, then three
+# have their .dist-info directories deleted. The module directories are left
+# untouched and remain importable.
+#
+# Syft's Python cataloger reads .dist-info/METADATA, so it reports only
+# `packaging`. The other three are invisible to it: present, working, and
+# unnamed.
+#
+# The three are chosen to separate a recovery from a non-answer:
+#
+#   tomli            2.0.1  __init__.py, exposes __version__
+#   sortedcontainers 2.4.0  __init__.py, exposes __version__
+#   zipp             3.19.2 __init__.py, exposes NO __version__
+#
+# zipp is the control. A check that guesses would report something for it;
+# this one must report that it could not answer, since __version__ is a
+# convention (PEP 396) and not a requirement.
+#
+# packaging keeps its .dist-info and is Syft-detected, so it must stay out of
+# the introspection population entirely --- the check examines only packages
+# no scanner named.
+#
+# Packages are disjoint from rounds 1 to 6 and from every development image.
+
+FROM python:3.12-slim
+
+RUN pip install --no-cache-dir \
+        tomli==2.0.1 \
+        sortedcontainers==2.4.0 \
+        zipp==3.19.2 \
+        packaging==24.1
+
+# Remove the metadata, keep the code. Nothing else in the image is touched.
+RUN cd /usr/local/lib/python3.12/site-packages && \
+    rm -rf tomli-2.0.1.dist-info \
+           sortedcontainers-2.4.0.dist-info \
+           zipp-3.19.2.dist-info && \
+    python -c "import tomli, sortedcontainers, zipp, packaging; print('all four still import')"
+
+CMD ["python", "-c", "import tomli; print(tomli.__version__)"]

@@ -1,0 +1,39 @@
+# Case: RED-CO-UPX-SLIM (COMPOSED)
+# RQ1 method: Compilation from source (git clone)
+# RQ2 practices: UPX packing + SlimToolkit
+# Hypothesis: Same as SSL-CO-UPX-SLIM. Replication across a second package.
+# Predicted D1: Syft Yes (binary) / Trivy No
+#
+# SlimToolkit run:
+#   docker build -f Dockerfile.RED-CO-UPX-SLIM -t rq3-red-co-upx-slim-pre .
+#   slim build --target rq3-red-co-upx-slim-pre \
+#              --tag rq3-red-co-upx-slim \
+#              --http-probe=false \
+#              --exec "/usr/local/bin/redis-server --version"
+#   ./scan_rq3.sh RED-CO-UPX-SLIM PREBUILT "redis" system_c redis-server
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+# Download UPX ARM64 from GitHub releases
+RUN wget -q https://github.com/upx/upx/releases/download/v4.2.1/upx-4.2.1-arm64_linux.tar.xz \
+    -O /tmp/upx.tar.xz \
+    && tar -xf /tmp/upx.tar.xz -C /tmp \
+    && mv /tmp/upx-4.2.1-arm64_linux/upx /usr/local/bin/upx \
+    && rm -rf /tmp/upx*
+
+WORKDIR /build
+RUN git clone --branch 7.0.15 --depth 1 \
+    https://github.com/redis/redis.git . \
+    && make -j$(nproc) \
+    && make install
+
+# Pack compiled binary with UPX
+RUN upx --best /usr/local/bin/redis-server
+
+CMD ["/usr/local/bin/redis-server", "--version"]

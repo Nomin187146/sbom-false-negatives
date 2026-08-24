@@ -1,0 +1,16 @@
+# Compiled-from-source vs apt, for pcre2 (a shared library).
+#   compiled: /compiled/libpcre2.so
+#   apt:      /usr/lib/<arch>/libpcre2-8.so.0
+
+FROM debian:bookworm-slim AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN curl -fsSL https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.44/pcre2-10.44.tar.gz | tar xz
+RUN cd pcre2-10.44 && ./configure --prefix=/opt/pkg && make && make install
+RUN cp "$(find /opt/pkg/lib -name 'libpcre2-8.so.0.*' -type f | head -1)" /artifact
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libpcre2-8-0 && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /artifact /compiled/libpcre2.so
+CMD ["true"]

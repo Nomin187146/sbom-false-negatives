@@ -1,0 +1,37 @@
+# Case: SSL-DP-UPX
+# RQ1 method: Direct placement (local COPY of compiled binary)
+# RQ2 practice: UPX packing
+# Hypothesis: Upstream release binary may differ in byte content from
+#             locally compiled binary. UPX outcome tested independently.
+# Predicted: Syft No / Trivy No
+# Binary path: /usr/local/bin/openssl
+#
+# Prerequisites:
+#   Build SSL-CO-UPX or SSL-CO-STRIP first, then extract the binary:
+#   docker create --name ssl-extract rq3-ssl-co-strip
+#   docker cp ssl-extract:/usr/local/openssl/bin/openssl ./openssl
+#   docker rm ssl-extract
+#   Place the extracted binary in the same directory as this Dockerfile.
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+# Download UPX ARM64 from GitHub releases
+RUN wget -q https://github.com/upx/upx/releases/download/v4.2.1/upx-4.2.1-arm64_linux.tar.xz \
+    -O /tmp/upx.tar.xz \
+    && tar -xf /tmp/upx.tar.xz -C /tmp \
+    && mv /tmp/upx-4.2.1-arm64_linux/upx /usr/local/bin/upx \
+    && rm -rf /tmp/upx*
+
+# Place pre-built binary directly (no compilation)
+# No URL in history — acquisition source is local build context
+COPY binaries/openssl /usr/local/bin/openssl
+RUN chmod +x /usr/local/bin/openssl
+
+# Pack the placed binary with UPX
+RUN upx --best /usr/local/bin/openssl
+
+CMD ["/usr/local/bin/openssl", "version"]

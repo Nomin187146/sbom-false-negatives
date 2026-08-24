@@ -1,0 +1,8 @@
+# Round 6, seeded: records deleted, files untouched.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends tar zip && \
+    rm -rf /var/lib/apt/lists/* && \
+    rm -f /var/lib/dpkg/info/zip.* && \
+    sed -i '/^Package: zip$/,/^$/d' /var/lib/dpkg/status
+CMD ["zip", "-v"]

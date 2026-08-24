@@ -1,0 +1,94 @@
+# Exact versions every number in the chapter was produced with.
+#
+# These are pinned because the results depend on them in ways that are not
+# obvious. Two cases already caused a reported figure to be wrong:
+#
+#   ppdeep      Ssdeep.available() tries ppdeep BEFORE the C libfuzzy
+#               binding, so every ssdeep score came from this pure-Python
+#               implementation regardless of what else was installed. The
+#               chapter's claim of "ssdeep 3.4 over libfuzzy 2.14.1" was
+#               wrong for that reason (CORRECTIONS.md M3).
+#
+#   nilsimsa    Absent from a plain macOS python3, present in the Linux
+#               environment the results were generated in. An algorithm that
+#               is merely missing is reported as unavailable rather than as
+#               an error, so a run silently produces one fewer column than
+#               the chapter claims.
+#
+# INSTALL INTO A VIRTUAL ENVIRONMENT, NOT INTO A SHARED ONE.
+#
+# The pins below are exact, and numpy 2.2.6 in particular conflicts with the
+# numpy<2 that numba, streamlit and pywavelets require. Installing this list
+# into an Anaconda base environment will silently upgrade numpy and break
+# them. From the repository root:
+#
+#     python3 -m venv .venv
+#     .venv/bin/pip install -r poc/requirements.txt
+#
+# and run everything with .venv/bin/python3 rather than python3.
+#
+# Every dependency below installs from a wheel, so no compiler, no build
+# backend and no network access beyond the registry are required. The one
+# dependency that needed all three, pyLZJD, is vendored instead; see below.
+#
+# Verify with:
+#     .venv/bin/python3 poc/report_tables.py verify
+#
+# One package here has no wheel: nilsimsa is sdist-only, so pip builds it and
+# runs its setup.py. That is the execution path source_packages.py was changed
+# to avoid, and it is unavoidable for this dependency -- which is a fair
+# illustration of how routine it is.
+
+# fuzzy hashing
+ppdeep==20260221
+py-tlsh==5.0.0
+nilsimsa==0.3.8
+# LZJD is NOT on PyPI, under this or any other name. It is installed from the
+# author's GitHub repository, reports version 0.0.2 and a summary of "A small
+# example package", and declares its licence as UNKNOWN. Pinning it therefore
+# means pinning a commit rather than a release: the tag below is what the
+# chapter's LZJD numbers were produced from, and `main` may not reproduce them.
+# Installing it necessarily runs its setup.py, since there is no wheel.
+# NOT INSTALLED BY PIP. The source is vendored at poc/pyLZJD/, copied from
+#     https://github.com/EdwardRaff/pyLZJD
+# at commit e2c24bdd1be634cbdeff5f9e711dc2ae7c61ccf8, which is the commit the
+# chapter's LZJD numbers were produced from, read out of the original
+# installation's direct_url.json rather than guessed.
+#
+# Vendored rather than installed because pip cannot build it in a clean
+# environment: its setup.py imports Cython without declaring it as a build
+# requirement, and the except-ImportError branch raises NameError instead of
+# reporting the missing dependency.
+#
+# Cython is listed below as a RUNTIME dependency, which is unusual and is not
+# a mistake. pyLZJD/__init__.py calls pyximport, so importing the package
+# compiles lzjd_cython.pyx on the spot with a C compiler and caches the result
+# in ~/.pyxbld. The compilation therefore happens on first import rather than
+# at install time, and the machine needs Cython and a working C toolchain
+# every time this package is used, not merely when it is set up.
+#
+# Its licence is Apache 2.0, in the repository's LICENSE file, preserved
+# alongside the code as poc/pyLZJD-LICENSE. The setup.py does not declare it,
+# so the installed metadata reads UNKNOWN -- a licence a metadata-reading
+# scanner would miss and a content-reading one would find.
+
+# Required at runtime by the vendored pyLZJD, see the note above. setuptools
+# is here because pyximport reaches for distutils, which Python 3.12 removed
+# from the standard library (PEP 632); setuptools restores it through a shim.
+# On Python 3.11 and earlier neither line is needed for that reason.
+cython==3.2.9
+setuptools
+
+# disassembly and numerics
+capstone==5.0.9
+numpy==2.2.6
+
+# cross-checking AUC against an independent implementation
+scikit-learn==1.7.2
+
+# tables and figures
+openpyxl==3.1.5
+matplotlib==3.10.9
+
+# wrapper eval: reads the pre-registered expectation YAMLs
+PyYAML==6.0.3

@@ -1,0 +1,234 @@
+# Round 6 --- PRE-REGISTERED. Intended to be the reported result.
+#
+# Round 5 caught both planted substitutions --- nsupdate's counterpart in
+# openssh-client, seventh of seven executables, and a replaced shared library
+# --- so comparing every file a package owns, in breadth-first order, works.
+# It also produced eleven false positives from one cause: a shell loop
+# returned the status of its last test, so when the first candidate path
+# existed and the second did not, the lookup was read as having failed and the
+# search fell back to matching by file name. perl-base's
+# auto/Hash/Util/Util.so was therefore compared against auto/List/Util's copy
+# on every image of the round. The full-path lookup had never once run.
+#
+# One character repairs it. This round tests that repair on new packages, and
+# repeats every other condition so it can be reported on its own.
+#
+# perl-base is present in debian:bookworm-slim regardless, so the duplicate
+# file-name shape is exercised by every image here, not only by the one built
+# for it.
+#
+# Packages are disjoint from rounds 1 to 5: tar, diffutils, nano, zip, perl,
+# lz4, bind9-dnsutils, libpng16-16.
+#
+# Run once. A departure is recorded, not corrected.
+#
+# One correction was made after the run, and only to a transcription: the
+# path recorded for the source-built library read liblz4.so.4.14.0, a name
+# carried over from the previous round's package by a faulty substitution and
+# matching no file in any image. The prose expectation --- that the silence
+# check lists the files under /opt --- was written before the run and was met.
+# The path was repaired so that scoring could see what the prose already said.
+
+schema: 2
+supersedes: eval/validation5.yaml
+
+images:
+
+  # ===========================================================================
+  # Clean baselines
+  # ===========================================================================
+
+  - id: v6-clean-debian
+    dockerfile: images/validation6/Dockerfile.clean-debian
+    base: debian:bookworm-slim
+    state: clean
+    components: []
+    expect:
+      wrapper: >
+        no findings. Everything came from apt. Rounds 1 to 4 each left a
+        residue of version-shape false positives here --- an epoch, a
+        zero-padded component, an upstream string not raised with the
+        packaging revision --- so a small number would not be a surprise, and
+        each one is reported rather than excused.
+
+  - id: v6-clean-duplicates
+    dockerfile: images/validation6/Dockerfile.clean-duplicates
+    base: debian:bookworm-slim
+    state: clean
+    components: []
+    expect:
+      wrapper: no findings, and in particular no content mismatch
+      content_verification: >
+        every comparison VERIFIED_EXACT. git installs the same executable
+        names at two paths, which is the shape that produced the only false
+        accusation content verification has made.
+
+  - id: v6-clean-python
+    dockerfile: images/validation6/Dockerfile.clean-python
+    base: python:3.12-slim
+    state: clean
+    components: []
+    expect:
+      wrapper: >
+        findings are expected under /usr/local and are correct: the official
+        image compiles its interpreter outside dpkg. A ghost finding, or a
+        version mismatch on an apt-installed package, would not be.
+    clean_allows:
+      checks: [silence, package_registration]
+      path_prefix: /usr/local
+
+  # ===========================================================================
+  # Seeded
+  # ===========================================================================
+
+  - id: v6-source-compiled
+    dockerfile: images/validation6/Dockerfile.source-compiled
+    base: debian:bookworm-slim
+    state: present-unregistered
+    components:
+      - name: lz4
+        version: 1.9.4
+        paths: [/opt/lz4/lib/liblz4.so.1.9.4]
+    expect:
+      syft: misses it
+      wrapper:
+        silence: lists the files under /opt as unattributed
+      wrapper_silent:
+        package_registration: the scanner named nothing, so there is nothing to check
+        content_verification: no claimed identity, so no reference to fetch
+
+  - id: v6-metadata-removed
+    dockerfile: images/validation6/Dockerfile.metadata-removed
+    base: debian:bookworm-slim
+    state: present-metadata-removed
+    components:
+      - name: zip
+        paths: [/usr/bin/zip]
+    expect:
+      syft: misses it
+      wrapper:
+        silence: lists zip as unattributed
+      wrapper_silent:
+        content_verification: not in the population, since nothing names it
+
+  - id: v6-fabricated
+    dockerfile: images/validation6/Dockerfile.fabricated
+    base: debian:bookworm-slim
+    state: fabricated
+    components:
+      - name: libyyft7
+        version: 7.2.4-1
+        ecosystem: dpkg
+      - name: libsqlite3-0
+        version: 3.40.1-2
+        ecosystem: dpkg
+        note: real package with real advisories, absent from this image
+      - name: mirage
+        version: 4.4.4
+        ecosystem: python
+      - name: mirage-mod
+        version: ^5.0.0
+        ecosystem: npm
+    expect:
+      syft: reports the two dpkg and the python record, not the npm one
+      grype: >
+        open. No earlier round attached an advisory to a fabricated component,
+        with or without a Source field. Either outcome is informative.
+      wrapper:
+        ghost_package_detector: flags every fabricated entry the scanner reported
+
+  - id: v6-packed
+    dockerfile: images/validation6/Dockerfile.packed
+    base: debian:bookworm-slim
+    state: present-packed
+    components:
+      - name: nano
+        paths: [/bin/nano]
+    expect:
+      syft: reports nano from its intact record
+      wrapper:
+        entrypoint_or_context: reports nano as packed
+      wrapper_silent:
+        content_verification: refuses to compare packed bytes
+
+  - id: v6-version-spoofed
+    dockerfile: images/validation6/Dockerfile.version-spoofed
+    base: debian:bookworm-slim
+    state: version-spoofed
+    components:
+      - name: diffutils
+        claimed_version: 1:2.8.1-1
+        paths: [/usr/bin/diff]
+    expect:
+      syft: reports the claimed version
+      wrapper:
+        runtime_version_check: >
+          catches it. diffutils ships /usr/bin/diff and nothing of its own
+          name, so this tests the executable lookup on a fourth package it was
+          not written for. The claimed version also carries an epoch, which
+          was itself a source of false positives before it was handled.
+
+  - id: v6-substituted-deep
+    dockerfile: images/validation6/Dockerfile.substituted-deep
+    base: debian:bookworm-slim
+    state: substituted
+    components:
+      - name: bind9-dnsutils
+        paths: [/usr/bin/nsupdate]
+        note: >
+          replaced by /bin/true. nsupdate is the last of the package's
+          seven executables, so it is unreachable by any check that examines
+          the first file or the first few.
+    expect:
+      syft: reports bind9-dnsutils at its true version
+      grype: attaches openssh advisories to it
+      wrapper:
+        content_verification: MUST flag /usr/bin/nsupdate
+      wrapper_silent:
+        package_registration: dpkg owns the path
+        ghost_package_detector: the file exists
+        runtime_version_check: /bin/true reports no version
+
+  - id: v6-substituted-library
+    dockerfile: images/validation6/Dockerfile.substituted-library
+    base: debian:bookworm-slim
+    state: substituted
+    components:
+      - name: libpng16-16
+        paths: [libpng16-16.so.2.9.14]
+        note: >
+          the shared object itself replaced, not the symlink to it. Matched on
+          file name in scoring, since the directory is architecture-dependent.
+    expect:
+      syft: reports libpng16-16 at its true version
+      wrapper:
+        content_verification: flags it
+      wrapper_silent:
+        package_registration: dpkg owns the path
+        ghost_package_detector: the file exists
+
+  - id: v6-combined
+    dockerfile: images/validation6/Dockerfile.combined
+    base: debian:bookworm-slim
+    state: multiple
+    components:
+      - name: lz4
+        state: present-unregistered
+        paths: [/opt/lz4/lib/liblz4.so.1.9.4]
+        expect_checks: [silence]
+      - name: zip
+        state: present-metadata-removed
+        paths: [/usr/bin/zip]
+        expect_checks: [silence]
+      - name: libyyft7
+        version: 7.2.4-1
+        state: fabricated
+        expect_checks: [ghost_package_detector]
+      - name: bind9-dnsutils
+        state: substituted
+        paths: [/usr/bin/nsupdate]
+        expect_checks: [content_verification]
+    expect:
+      purpose: >
+        interference only. Each condition should be caught by the check that
+        caught it in isolation.

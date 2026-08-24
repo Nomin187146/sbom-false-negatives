@@ -1,0 +1,30 @@
+# Case: SSL-CO-STRIP
+# RQ1 method: Compilation from source (git clone)
+# RQ2 practice: Binary stripping
+# Hypothesis: RQ2 showed strip does not break detection for apt-installed binary.
+#             Whether it affects the compiled variant's fingerprint is an
+#             empirical uncertainty — the compiled binary differs at the byte level.
+# Predicted: Syft Uncertain / Trivy No
+# Binary path: /usr/local/openssl/bin/openssl
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    libssl-dev \
+    binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Compile openssl from source
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 \
+    https://github.com/openssl/openssl.git . \
+    && ./config --prefix=/usr/local/openssl \
+    && make -j$(nproc) \
+    && make install_sw
+
+# Strip the compiled binary
+RUN strip /usr/local/openssl/bin/openssl
+
+CMD ["/usr/local/openssl/bin/openssl", "version"]

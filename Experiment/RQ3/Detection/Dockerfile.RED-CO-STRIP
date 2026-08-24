@@ -1,0 +1,26 @@
+# Case: RED-CO-STRIP
+# RQ1 method: Compilation from source (git clone)
+# RQ2 practice: Binary stripping
+# Hypothesis: Same uncertainty as SSL-CO-STRIP.
+# Predicted: Syft Uncertain / Trivy No
+# Binary path: /usr/local/bin/redis-server
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Compile redis from source
+WORKDIR /build
+RUN git clone --branch 7.0.15 --depth 1 \
+    https://github.com/redis/redis.git . \
+    && make -j$(nproc) \
+    && make install
+
+# Strip the compiled binary
+RUN strip /usr/local/bin/redis-server
+
+CMD ["/usr/local/bin/redis-server", "--version"]

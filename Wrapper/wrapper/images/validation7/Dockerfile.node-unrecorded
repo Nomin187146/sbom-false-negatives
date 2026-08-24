@@ -1,0 +1,37 @@
+# Round 7, seeded: Node packages present on disk with no metadata.
+#
+# The Node half of the same condition. npm installs three packages, then two
+# have package.json deleted. For Node, package.json is both the metadata a
+# cataloger reads and the file that names the entry point, so deleting it is
+# only survivable where the package resolves to a top-level index.js. Both
+# chosen packages do; this was verified before the image was written, since a
+# package that no longer loads would test the sandbox and not the check.
+#
+#   validator 13.12.0  index.js entry, exports .version
+#   semver     7.6.3   index.js entry, exports NO version property
+#
+# semver is the control, the Node counterpart of zipp: require() succeeds and
+# there is simply no version to read, which must be reported as unanswered
+# rather than guessed.
+#
+# ms keeps its package.json and is Syft-detected, so it must stay out of the
+# introspection population.
+#
+# Packages are disjoint from rounds 1 to 6 and from every development image.
+
+FROM node:20-slim
+
+WORKDIR /app
+RUN npm init -y > /dev/null 2>&1 && \
+    npm install --no-audit --no-fund --loglevel=error \
+        validator@13.12.0 \
+        semver@7.6.3 \
+        ms@2.1.3
+
+# Remove the metadata, keep the code.
+RUN rm -f node_modules/validator/package.json \
+          node_modules/semver/package.json && \
+    node -e "require('validator'); require('semver'); require('ms'); \
+             console.log('all three still load')"
+
+CMD ["node", "-e", "console.log(require('validator').version)"]

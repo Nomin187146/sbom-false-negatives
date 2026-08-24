@@ -1,0 +1,24 @@
+# Case 9: Compiled openssl + distroless (TRACEABILITY)
+# RQ1 method: compilation from source (git clone)
+# RQ2 practice: distroless base image
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 https://github.com/openssl/openssl.git . \
+    && ./config --prefix=/usr/local/openssl \
+    && make -j$(nproc) \
+    && make install_sw
+
+FROM gcr.io/distroless/base-debian12
+
+COPY --from=builder /usr/local/openssl/bin/openssl /usr/local/bin/openssl
+COPY --from=builder /usr/local/openssl/lib/ /usr/local/lib/
+
+CMD ["/usr/local/bin/openssl", "version"]

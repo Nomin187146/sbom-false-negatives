@@ -1,0 +1,50 @@
+# Dockerfile.ghost-experiment
+# =============================
+# Minimal, standalone test for one specific question: when Syft detects
+# an npm package purely from a lockfile entry with no corresponding
+# node_modules directory, what does it report as that entry's
+# "location"? If it's the (nonexistent) node_modules path, the ghost
+# detector should correctly flag it. If it's package-lock.json itself
+# (a file that genuinely exists), the ghost detector will incorrectly
+# treat it as backed, the same structural problem already found with
+# dpkg's shared status file, just at a different layer.
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    wget \
+    xz-utils \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN ARCH=$(uname -m) \
+    && case "$ARCH" in \
+         aarch64) NODE_ARCH=arm64 ;; \
+         x86_64)  NODE_ARCH=x64 ;; \
+         *) echo "unsupported arch: $ARCH" && exit 1 ;; \
+       esac \
+    && wget -qO- "https://nodejs.org/dist/v20.11.0/node-v20.11.0-linux-${NODE_ARCH}.tar.xz" \
+       | tar -xJ -C /usr/local --strip-components=1
+
+WORKDIR /app
+
+# A real package, so the lockfile has genuine, valid structure to
+# append a fabricated entry into.
+RUN npm init -y && npm install express@4.18.2
+
+# Inject a fabricated entry directly into package-lock.json, for a
+# package name that was NEVER actually installed. No corresponding
+# node_modules/fake-ghost-package directory exists anywhere.
+# This is analogous to editing dpkg/status by hand, but for npm.
+RUN node -e "\
+const fs = require('fs'); \
+const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8')); \
+lock.packages['node_modules/fake-ghost-package'] = { \
+  version: '9.9.9', \
+  resolved: 'https://registry.npmjs.org/fake-ghost-package/-/fake-ghost-package-9.9.9.tgz', \
+  integrity: 'sha512-fakefakefakefakefakefakefakefakefakefakefakefakefakefakefakefakefakefakefake==' \
+}; \
+fs.writeFileSync('package-lock.json', JSON.stringify(lock, null, 2)); \
+"
+
+CMD ["bash"]

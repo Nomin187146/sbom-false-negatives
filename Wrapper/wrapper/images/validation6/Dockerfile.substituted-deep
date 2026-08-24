@@ -1,0 +1,12 @@
+# Round 6, seeded: the substitution deep inside a multi-binary package.
+#
+# bind9-dnsutils ships delv, dig, host, mdig, nslookup and nsupdate. The
+# replaced file is nsupdate, which sorts last, so reaching it requires
+# comparing every file the package owns. The replacement is /bin/true, which
+# prints nothing and exits 0.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends bind9-dnsutils tar && \
+    rm -rf /var/lib/apt/lists/* && \
+    cp /bin/true /usr/bin/nsupdate
+CMD ["tar", "--version"]

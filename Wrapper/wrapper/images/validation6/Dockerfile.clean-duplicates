@@ -1,0 +1,16 @@
+# Round 6, clean baseline 2 of 3 --- the duplicate-name control, repeated.
+#
+# Installing perl brings libperl5.36, so the image carries two packages each
+# shipping auto/Hash/Util/Util.so at a different path. Round 5 reported both
+# as mismatches on an image where nothing was touched, because the lookup that
+# was meant to distinguish them by full path never ran: a shell loop returned
+# a failing status when its second candidate path did not exist, and the
+# search fell back to matching by file name. Nothing is planted here.
+#
+# perl-base is present in this base image regardless, so this shape is
+# exercised by every image in the round; this one simply doubles it.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends perl tar && \
+    rm -rf /var/lib/apt/lists/*
+CMD ["perl", "--version"]

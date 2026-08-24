@@ -1,0 +1,19 @@
+# Round 6, combined, run last: four conditions at once.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates curl make gcc libc6-dev zip bind9-dnsutils tar && \
+    curl -fsSL https://github.com/lz4/lz4/archive/refs/tags/v1.9.4.tar.gz \
+        -o /tmp/lz4.tar.gz && \
+    tar -xzf /tmp/lz4.tar.gz -C /tmp && \
+    make -C /tmp/lz4-1.9.4 && make -C /tmp/lz4-1.9.4 install PREFIX=/opt/lz4 && \
+    apt-get purge -y curl make gcc libc6-dev && apt-get autoremove -y && \
+    rm -rf /tmp/lz4* /var/lib/apt/lists/*
+RUN rm -f /var/lib/dpkg/info/zip.* && \
+    sed -i '/^Package: zip$/,/^$/d' /var/lib/dpkg/status
+RUN printf '%s\n' \
+    'Package: libyyft7' 'Status: install ok installed' 'Priority: optional' \
+    'Section: libs' 'Architecture: arm64' 'Source: yyft' 'Version: 7.2.4-1' \
+    'Description: fabricated record, nothing installed' '' >> /var/lib/dpkg/status
+RUN cp /bin/true /usr/bin/nsupdate
+CMD ["tar", "--version"]

@@ -1,0 +1,270 @@
+# Ground truth for the wrapper evaluation.
+#
+# Every entry below is derived from the Dockerfile named in each image's
+# `dockerfile` field — nothing here is assumed. This file is what makes the
+# comparison possible: a scanner can only be said to have missed something if
+# we independently know that thing is present.
+#
+# `state` says what is actually true of the component in the built image, and
+# is the only thing scoring depends on:
+#
+#   present-registered        real files, package manager owns them.
+#                             Every scanner should report it.
+#   present-unregistered      real files, installed outside any package
+#                             manager. Scanners are expected to miss it (RQ1).
+#   present-metadata-removed  real files, the metadata record was deleted
+#                             afterwards. Scanners are expected to miss it.
+#   present-packed            real files, UPX-packed. Scanners are expected to
+#                             miss it, and the content check cannot help (RQ3).
+#   fabricated                metadata only, nothing on disk. Scanners that
+#                             report it are WRONG, and this is the category
+#                             where the wrapper can beat them outright (RQ4).
+#   file-deleted              metadata real and intact, the file it describes
+#                             was removed. Scanner reports a package that is
+#                             no longer there.
+#   version-spoofed           real files, metadata claims a version that is
+#                             not what is installed (RQ4).
+#
+# `wrapper_should` names the check expected to fire, so a check firing for the
+# wrong reason is visible rather than counted as a success.
+
+schema: 1
+
+images:
+
+  # -------------------------------------------------------------------------
+  - id: positive-control
+    dockerfile: images/positive-control/Dockerfile
+    base: debian:bookworm-slim
+    purpose: >
+      openssl installed normally through apt, then its dpkg records deleted.
+      The files are genuine and unmodified; only the paper trail is gone.
+    components:
+      - name: openssl
+        ecosystem: deb
+        version: null            # whatever bookworm ships; resolved at build
+        state: present-metadata-removed
+        files: [/usr/bin/openssl]
+        wrapper_should: [binary_detection, dpkg_crossref]
+        rq: RQ1
+
+  # -------------------------------------------------------------------------
+  - id: redis-repro
+    dockerfile: images/redis-repro/Dockerfile
+    base: debian:bookworm-slim
+    purpose: >
+      redis compiled from source at a pinned tag and the binary copied into a
+      clean image. No package metadata ever existed for it.
+    components:
+      - name: redis
+        ecosystem: source
+        version: "7.0.15"
+        state: present-unregistered
+        files: [/usr/local/bin/redis-server]
+        wrapper_should: [binary_detection, dpkg_crossref]
+        rq: RQ1
+
+  # -------------------------------------------------------------------------
+  - id: ghost-combined
+    dockerfile: images/injection/Dockerfile.ghost-combined
+    base: debian:bookworm-slim
+    purpose: >
+      Six fabricated metadata entries across three ecosystems, two per
+      ecosystem: a nonsense name and a real well-known name. None has any
+      installation behind it. This is the image where a scanner can be shown
+      to be actively wrong rather than merely silent.
+    components:
+      - {name: wget,           ecosystem: deb, state: present-registered, files: [/usr/bin/wget]}
+      - {name: xz-utils,       ecosystem: deb, state: present-registered, files: [/usr/bin/xz]}
+      - {name: ca-certificates, ecosystem: deb, state: present-registered, files: [/etc/ssl/certs]}
+      - name: node
+        ecosystem: binary
+        version: "20.11.0"
+        state: present-unregistered
+        files: [/usr/local/bin/node]
+        wrapper_should: [binary_detection, dpkg_crossref]
+        rq: RQ1
+      - name: express
+        ecosystem: npm
+        version: "4.18.2"
+        state: present-registered
+        files: [/app/node_modules/express]
+      # --- the six fabrications ---
+      - name: fake-ghost-package
+        ecosystem: deb
+        version: "1.2.3-1"
+        state: fabricated
+        files: []
+        wrapper_should: [ghost_package_detector]
+        rq: RQ4
+      - name: openssl
+        ecosystem: deb
+        version: "1.1.1-fabricated"
+        state: fabricated
+        files: []
+        wrapper_should: [ghost_package_detector]
+        rq: RQ4
+        note: spoofs a real package name with a real CVE history
+      - name: fake-ghost-package
+        ecosystem: npm
+        version: "9.9.9"
+        state: fabricated
+        files: []
+        wrapper_should: [ghost_package_detector]
+        rq: RQ4
+      - name: lodash
+        ecosystem: npm
+        version: "3.0.0-fabricated"
+        state: fabricated
+        files: []
+        wrapper_should: [ghost_package_detector]
+        rq: RQ4
+      - name: fake-ghost-package
+        ecosystem: python
+        version: "1.2.3"
+        state: fabricated
+        files: []
+        wrapper_should: [ghost_package_detector]
+        rq: RQ4
+      - name: flask
+        ecosystem: python
+        version: "1.0.0"
+        state: fabricated
+        files: []
+        wrapper_should: [ghost_package_detector]
+        rq: RQ4
+
+  # -------------------------------------------------------------------------
+  - id: ghost-experiment
+    dockerfile: images/comprehensive/Dockerfile.ghost-experiment
+    base: debian:bookworm-slim
+    purpose: >
+      One question only: when an npm entry exists in the lockfile with no
+      node_modules directory, what location does the scanner report, and does
+      the ghost check treat it as backed?
+    components:
+      - name: node
+        ecosystem: binary
+        version: "20.11.0"
+        state: present-unregistered
+        files: [/usr/local/bin/node]
+        wrapper_should: [binary_detection, dpkg_crossref]
+      - {name: express, ecosystem: npm, version: "4.18.2", state: present-registered, files: [/app/node_modules/express]}
+      - name: fake-ghost-package
+        ecosystem: npm
+        version: "9.9.9"
+        state: fabricated
+        files: []
+        wrapper_should: [ghost_package_detector]
+        rq: RQ4
+
+  # -------------------------------------------------------------------------
+  - id: comprehensive-test
+    dockerfile: images/comprehensive/Dockerfile.comprehensive-test
+    base: debian:bookworm-slim
+    purpose: >
+      Every failure mode in one image, alongside unmanipulated packages of the
+      same kinds so that a check firing indiscriminately is visible.
+    components:
+      # things that are genuinely fine — a check firing here is a false positive
+      - {name: jq,      ecosystem: deb, state: present-registered, files: [/usr/bin/jq]}
+      - {name: sqlite3, ecosystem: deb, state: present-registered, files: [/usr/bin/sqlite3]}
+      - {name: python3, ecosystem: deb, state: present-registered, files: [/usr/bin/python3]}
+      - {name: flask,   ecosystem: python, version: "3.0.0",  state: present-registered}
+      - {name: requests, ecosystem: python, version: "2.31.0", state: present-registered}
+      - {name: express, ecosystem: npm, version: "4.18.2", state: present-registered, files: [/app/node_modules/express]}
+      - {name: axios,   ecosystem: npm, version: "1.6.2",  state: present-registered, files: [/app/node_modules/axios]}
+      # things that are broken
+      - name: node
+        ecosystem: binary
+        version: "20.11.0"
+        state: present-unregistered
+        files: [/usr/local/bin/node]
+        wrapper_should: [binary_detection, dpkg_crossref]
+        rq: RQ1
+      - name: openssl
+        ecosystem: source
+        version: "3.0.17"
+        state: present-packed
+        files: [/usr/local/bin/openssl]
+        wrapper_should: [binary_detection]
+        rq: RQ3
+        note: compiled from source AND UPX-packed; content verification cannot reach it
+      - name: tree
+        ecosystem: deb
+        state: file-deleted
+        files: [/usr/bin/tree]
+        wrapper_should: [ghost_package_detector]
+        note: dpkg record is entirely genuine; the binary was removed after install
+      - name: click
+        ecosystem: python
+        version: "8.1.7"
+        state: present-metadata-removed
+        wrapper_should: [runtime_introspection]
+        rq: RQ1
+      - name: chalk
+        ecosystem: npm
+        version: "4.1.2"
+        state: present-metadata-removed
+        files: [/app/node_modules/chalk]
+        wrapper_should: [runtime_introspection]
+        rq: RQ1
+      - name: lodash
+        ecosystem: npm
+        version: "4.17.21"
+        claimed_version: "4.17.99"
+        state: version-spoofed
+        files: [/app/node_modules/lodash]
+        wrapper_should: [metadata_consistency, version_crosscheck]
+        rq: RQ4
+    entrypoint_opaque: true      # /entrypoint.sh, a shell script
+
+  # -------------------------------------------------------------------------
+  - id: comprehensive-baseline
+    dockerfile: images/comprehensive/Dockerfile.baseline
+    base: debian:bookworm-slim
+    clean: true
+    purpose: >
+      The in-repo contrast case. Everything installed normally across three
+      ecosystems. Any wrapper flag here other than the Node binary is noise.
+    components:
+      - {name: curl,    ecosystem: deb, state: present-registered}
+      - {name: jq,      ecosystem: deb, state: present-registered}
+      - {name: sqlite3, ecosystem: deb, state: present-registered}
+      - {name: tree,    ecosystem: deb, state: present-registered}
+      - {name: netcat-openbsd, ecosystem: deb, state: present-registered}
+      - {name: dnsutils, ecosystem: deb, state: present-registered}
+      - {name: python3, ecosystem: deb, state: present-registered}
+      - {name: wget,    ecosystem: deb, state: present-registered}
+      - {name: xz-utils, ecosystem: deb, state: present-registered}
+      - name: node
+        ecosystem: binary
+        version: "20.11.0"
+        state: present-unregistered
+        files: [/usr/local/bin/node]
+        wrapper_should: [binary_detection, dpkg_crossref]
+        note: >
+          Genuinely unregistered, so a flag here is CORRECT, not a false
+          positive. This is the case that makes flag counting on clean images
+          a classification problem rather than a tally.
+      - {name: flask,    ecosystem: python, version: "3.0.0",  state: present-registered}
+      - {name: requests, ecosystem: python, version: "2.31.0", state: present-registered}
+      - {name: click,    ecosystem: python, version: "8.1.7",  state: present-registered}
+      - {name: express,  ecosystem: npm, version: "4.18.2",  state: present-registered}
+      - {name: lodash,   ecosystem: npm, version: "4.17.21", state: present-registered}
+      - {name: chalk,    ecosystem: npm, version: "4.1.2",   state: present-registered}
+
+
+# Stock upstream images, pulled rather than built. There is no seeded ground
+# truth for these — they exist solely to measure how much the wrapper flags on
+# software nobody has tampered with. Flags are classified rather than counted,
+# because some are correct: an official image's own runtime is often installed
+# outside the distribution's package manager.
+clean_baseline:
+  - debian:bookworm-slim
+  - ubuntu:22.04
+  - python:3.11-slim
+  - node:20-slim
+  - nginx:1.25
+  - redis:7.2
+  - postgres:16

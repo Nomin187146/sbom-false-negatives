@@ -1,0 +1,39 @@
+# Case: FLK-PT-MSB
+# RQ1 method: pip --target (non-standard metadata path)
+# RQ2 practice: Multi-stage build
+# Hypothesis: pip --target places metadata at a non-standard path that
+#             a scoped COPY instruction naturally excludes. Mechanism
+#             differs from standard pip + multi-stage (FLK-OPT1 in RQ2).
+# Predicted: Syft No / Trivy No
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y \
+    python3 \
+    python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install flask to a non-standard target directory
+# metadata lands in /app/packages alongside the source code
+RUN pip3 install flask==2.2.3 werkzeug==2.3.8 \
+    --target /app/packages \
+    --break-system-packages
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy only the package source — dist-info metadata excluded
+# because the COPY instruction is scoped to application code only
+COPY --from=builder /app/packages/flask /app/packages/flask
+COPY --from=builder /app/packages/werkzeug /app/packages/werkzeug
+COPY --from=builder /app/packages/click /app/packages/click
+COPY --from=builder /app/packages/itsdangerous /app/packages/itsdangerous
+COPY --from=builder /app/packages/jinja2 /app/packages/jinja2
+COPY --from=builder /app/packages/markupsafe /app/packages/markupsafe
+
+ENV PYTHONPATH=/app/packages
+
+CMD ["python3", "-c", "import flask; print(flask.__version__)"]

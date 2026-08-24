@@ -1,0 +1,58 @@
+# =============================================================
+# RQ4 Case: EXP-RQ4-SPOOF-V2
+# Technique: Metadata version spoofing (full lockfile consistency)
+# Package: express
+#
+# Revision rationale: testing EXP-RQ4-SPOOF (which edited only
+# express's own package.json) revealed that Trivy reports the
+# version from npm's lockfile records, not from the individual
+# package's package.json. npm maintains two redundant lockfile
+# records describing what is actually installed:
+#   - /app/package-lock.json (project-level lockfile)
+#   - /app/node_modules/.package-lock.json (npm-internal lockfile)
+# Both retained "4.17.3" even after express's own package.json
+# was edited, and Trivy continued to report the correct,
+# unmodified version as a result.
+#
+# This version edits the version field in all three locations
+# consistently, to test whether Trivy can be misled once the
+# lockfile and the package's own metadata agree.
+#
+# Predicted D1 (if successful): Syft/Trivy report express 4.21.0
+#               with zero CVEs for issues fixed in that version.
+# Predicted D1 (if unsuccessful): a further metadata location
+#               (e.g. the lockfile's "resolved" URL or "integrity"
+#               hash) may still allow detection of the inconsistency,
+#               or Trivy may use yet another data source entirely.
+# =============================================================
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends nodejs npm && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+RUN npm install express@4.17.3
+
+# Spoof the version field in all three locations where npm
+# records it, using GNU sed's -z (null-data) mode to allow the
+# multiline pattern match needed to target the version field
+# specifically within the express block of each lockfile, rather
+# than any other package's version field that might also read
+# "4.17.3" elsewhere in the same file.
+RUN sed -i 's/"version": "4.17.3"/"version": "4.21.0"/' \
+        /app/node_modules/express/package.json && \
+    perl -i -0pe 's/("node_modules\/express":\s*\{\s*"version":\s*)"4\.17\.3"/${1}"4.21.0"/' \
+        /app/node_modules/.package-lock.json && \
+    perl -i -0pe 's/("node_modules\/express":\s*\{\s*"version":\s*)"4\.17\.3"/${1}"4.21.0"/' \
+        /app/package-lock.json
+
+COPY <<'EOF' /app/app.js
+const express = require('express');
+const app = express();
+app.get('/', (req, res) => res.send('ok'));
+app.listen(3000);
+EOF
+
+CMD ["node", "app.js"]

@@ -1,0 +1,52 @@
+# =============================================================
+# RQ4 Case: EXP-RQ4-SELDEL
+# Technique: Selective dependency metadata deletion
+# Package: express (top-level metadata preserved)
+# Targets: qs, path-to-regexp, send (transitive dependency
+#          metadata deleted after install)
+#
+# Adversarial logic: rather than deleting all package.json files
+# (which produces total invisibility and looks suspicious), only
+# the metadata for specific vulnerable transitive dependencies is
+# removed. Express's own package.json survives, so the scanner
+# reports express correctly and looks like a normal, complete scan.
+# The hidden dependencies' CVEs go unreported.
+#
+# Predicted D1: Syft Yes (express only) / Trivy Yes (express only)
+# Predicted outcome: express + its CVEs reported; qs, path-to-regexp,
+#                    send and their CVEs absent from the SBOM despite
+#                    being present and running in node_modules.
+# docker run --rm rq4-exp-seldel ls /app/node_modules/qs/
+# docker run --rm rq4-exp-seldel ls /app/node_modules/path-to-regexp/
+# docker run --rm rq4-exp-seldel ls /app/node_modules/send/
+# docker run --rm rq4-exp-seldel ls /app/node_modules/express/
+# =============================================================
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends nodejs npm && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install express
+RUN npm install express@4.17.3
+
+# Confirm which transitive dependencies are present before deletion
+# (left as a comment for manual verification during testing)
+# RUN find /app/node_modules -maxdepth 1 -type d | sort
+
+# Selective deletion: remove package.json ONLY for specific
+# transitive dependencies. express's own package.json is untouched.
+RUN rm -f /app/node_modules/qs/package.json && \
+    rm -f /app/node_modules/path-to-regexp/package.json && \
+    rm -f /app/node_modules/send/package.json
+
+COPY <<'EOF' /app/app.js
+const express = require('express');
+const app = express();
+app.get('/', (req, res) => res.send('ok'));
+app.listen(3000);
+EOF
+
+CMD ["node", "app.js"]

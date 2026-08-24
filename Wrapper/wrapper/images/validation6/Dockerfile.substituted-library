@@ -1,0 +1,7 @@
+# Round 6, seeded: the replaced file is a shared library, not an executable.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libpng16-16 tar && \
+    rm -rf /var/lib/apt/lists/* && \
+    cp /bin/true "$(readlink -f /usr/lib/*/libpng16.so.16)"
+CMD ["tar", "--version"]

@@ -1,0 +1,7 @@
+# Round 6, clean baseline 1 of 3. Packages disjoint from rounds 1-5.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        tar diffutils nano zip && \
+    rm -rf /var/lib/apt/lists/*
+CMD ["tar", "--version"]

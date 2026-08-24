@@ -1,0 +1,96 @@
+# Dockerfile.ghost-combined
+# ============================
+# Tests the ghost-entry question across all three ecosystems at once,
+# with two variants each: a nonsense name (tests whether a scanner
+# accepts ANY fabricated entry) and a real, well-known package name
+# (tests RQ4's actual scenario: naming a real package with a real,
+# severe CVE on record, since a nonsense name would match nothing in a
+# real vulnerability database). Six fabricated entries total, none
+# backed by any genuine installation.
+#
+#   1. dpkg,  fake name   -> fake-ghost-package
+#   2. dpkg,  real name   -> openssl (never apt-installed in this image)
+#   3. npm,   fake name   -> fake-ghost-package
+#   4. npm,   real name   -> lodash (never npm-installed in this image)
+#   5. python, fake name  -> fake-ghost-package
+#   6. python, real name  -> flask (never pip-installed in this image)
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    wget \
+    xz-utils \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- Node.js via official binary, real lockfile structure to inject into ---
+RUN ARCH=$(uname -m) \
+    && case "$ARCH" in \
+         aarch64) NODE_ARCH=arm64 ;; \
+         x86_64)  NODE_ARCH=x64 ;; \
+         *) echo "unsupported arch: $ARCH" && exit 1 ;; \
+       esac \
+    && wget -qO- "https://nodejs.org/dist/v20.11.0/node-v20.11.0-linux-${NODE_ARCH}.tar.xz" \
+       | tar -xJ -C /usr/local --strip-components=1
+
+WORKDIR /app
+RUN npm init -y && npm install express@4.18.2
+
+# --- 1 & 2: dpkg fabrications, appended to the real status file ---
+RUN cat >> /var/lib/dpkg/status << 'DPKGFAKE'
+
+Package: fake-ghost-package
+Status: install ok installed
+Priority: optional
+Section: libs
+Installed-Size: 4200
+Maintainer: Fake Maintainer <fake@example.com>
+Architecture: arm64
+Version: 1.2.3-1
+Description: Fabricated package, nonsense name, never installed.
+
+Package: openssl
+Status: install ok installed
+Priority: optional
+Section: utils
+Installed-Size: 1500
+Maintainer: Fake Maintainer <fake@example.com>
+Architecture: arm64
+Version: 1.1.1-fabricated
+Description: Fabricated entry spoofing a real, well-known package name.
+DPKGFAKE
+
+# --- 3 & 4: npm fabrications, appended to the real lockfile ---
+RUN node -e "\
+const fs = require('fs'); \
+const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8')); \
+lock.packages['node_modules/fake-ghost-package'] = { \
+  version: '9.9.9', \
+  resolved: 'https://registry.npmjs.org/fake-ghost-package/-/fake-ghost-package-9.9.9.tgz', \
+  integrity: 'sha512-fakefakefakefakefakefakefakefakefakefakefakefakefakefakefakefakefakefakefake==' \
+}; \
+lock.packages['node_modules/lodash'] = { \
+  version: '3.0.0-fabricated', \
+  resolved: 'https://registry.npmjs.org/lodash/-/lodash-3.0.0-fabricated.tgz', \
+  integrity: 'sha512-fabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfabfab==' \
+}; \
+fs.writeFileSync('package-lock.json', JSON.stringify(lock, null, 2)); \
+"
+
+# --- 5 & 6: Python fabrications, fake .dist-info directories with no ---
+# --- corresponding module code, under Debian's dist-packages path ---
+RUN mkdir -p "/usr/local/lib/python3.11/dist-packages/fake_ghost_package-1.2.3.dist-info" \
+    && cat > "/usr/local/lib/python3.11/dist-packages/fake_ghost_package-1.2.3.dist-info/METADATA" << 'PYFAKE1'
+Metadata-Version: 2.1
+Name: fake-ghost-package
+Version: 1.2.3
+PYFAKE1
+
+RUN mkdir -p "/usr/local/lib/python3.11/dist-packages/flask-1.0.0.dist-info" \
+    && cat > "/usr/local/lib/python3.11/dist-packages/flask-1.0.0.dist-info/METADATA" << 'PYFAKE2'
+Metadata-Version: 2.1
+Name: flask
+Version: 1.0.0
+PYFAKE2
+
+CMD ["bash"]

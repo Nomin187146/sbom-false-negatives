@@ -1,0 +1,22 @@
+# Case: SSL-DP-SLIM (TRACEABILITY)
+# RQ1 method: Direct placement (local COPY of compiled binary)
+# RQ2 practice: SlimToolkit minimization
+# SlimToolkit run:
+#   docker build -f Dockerfile.SSL-DP-SLIM -t rq3-ssl-dp-slim-pre .
+#   slim build --target rq3-ssl-dp-slim-pre \
+#              --tag rq3-ssl-dp-slim \
+#              --http-probe=false \
+#              --exec "openssl version"
+#   ./scan_rq3.sh SSL-DP-SLIM PREBUILT "openssl|libssl" system_c openssl
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+COPY binaries/openssl /usr/local/bin/openssl
+RUN chmod +x /usr/local/bin/openssl
+
+# Copy required shared libraries
+COPY binaries/libssl.so.3 /usr/local/lib/libssl.so.3
+COPY binaries/libcrypto.so.3 /usr/local/lib/libcrypto.so.3
+RUN ldconfig
+
+CMD ["/usr/local/bin/openssl", "version"]

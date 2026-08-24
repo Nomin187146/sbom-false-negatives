@@ -1,0 +1,23 @@
+# Case: RED-DP-STRIP
+# RQ1 method: Direct placement (local COPY of compiled binary)
+# RQ2 practice: Binary stripping
+# Hypothesis: Same uncertainty as RED-CO-STRIP.
+# Predicted: Syft Uncertain / Trivy No
+# Binary path: /usr/local/bin/redis-server
+#
+# Prerequisites: same as RED-DP-UPX — extract redis-server binary first.
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Place pre-built binary directly (no compilation)
+COPY binaries/redis-server /usr/local/bin/redis-server
+RUN chmod +x /usr/local/bin/redis-server
+
+# Strip the placed binary
+RUN strip /usr/local/bin/redis-server
+
+CMD ["/usr/local/bin/redis-server", "--version"]

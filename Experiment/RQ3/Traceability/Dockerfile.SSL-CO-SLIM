@@ -1,0 +1,27 @@
+# Case: SSL-CO-SLIM (TRACEABILITY)
+# RQ1 method: Compilation from source (git clone)
+# RQ2 practice: SlimToolkit minimization
+# SlimToolkit run:
+#   docker build -f Dockerfile.SSL-CO-SLIM -t rq3-ssl-co-slim-pre .
+#   slim build --target rq3-ssl-co-slim-pre \
+#              --tag rq3-ssl-co-slim \
+#              --http-probe=false \
+#              --exec "openssl version"
+#   ./scan_rq3.sh SSL-CO-SLIM PREBUILT "openssl|libssl" system_c openssl
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 \
+    https://github.com/openssl/openssl.git . \
+    && ./config --prefix=/usr/local/openssl \
+    && make -j$(nproc) \
+    && make install_sw
+
+CMD ["/usr/local/openssl/bin/openssl", "version"]

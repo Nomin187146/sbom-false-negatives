@@ -1,0 +1,8 @@
+FROM debian:bookworm-slim
+
+RUN mkdir -p /usr/local/fake/bin && \
+    printf '\000OpenSSL 3.0.17 1 Jul 2025\000fake binary\000' \
+    > /usr/local/fake/bin/openssl && \
+    chmod +x /usr/local/fake/bin/openssl
+
+CMD ["/bin/sh"]

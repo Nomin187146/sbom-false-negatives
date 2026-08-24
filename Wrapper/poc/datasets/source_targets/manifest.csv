@@ -1,0 +1,18 @@
+# source TARGETS built 2026-08-18 15:21:09
+# builder image: debian:bookworm-slim   host arch: arm64   opt: -O1
+# a second build of each ladder version, differing from the reference
+# only in optimisation level, so the ranking diagonal is non-trivial.
+
+package,binary,version,sha256
+gzip,gzip,1.10,1ce63ff4097f51b2129e8c44890c91cb64fe11f71dd11d4d007ffb81ad2c4e2a
+gzip,gzip,1.12,cb1542f98ebbd591b922f7813de614dd6c57270b1839e705b2f88a725688e526
+gzip,gzip,1.13,ef8d62927fbe82a39a2f47a74da793ae17252b45bdfdda24249fc4cb95c237b8
+xz,xz,5.2.5,755b4277908ba0b4c46c35c7488ddc076c79f76d8aa6353953b5d83eab6c7625
+xz,xz,5.4.1,32e204f44109a157d9534e479f893a6df6e415c3b9a8955a6f76b75880169e21
+xz,xz,5.8.1,38aebdac77e89e2f6d37625158d0b31039810b3be5750bcfd295c8164141d6a9
+zstd,zstd,1.4.8,b6c74b632eab15ced998142f3b9b4905a21f865c155f8fc8b83b8606654ce080
+zstd,zstd,1.5.4,4054c27b8058b4e918f920f9fddbbdce939c5ae9d2e8c1d3e038d3670c9f174f
+zstd,zstd,1.5.7,0e871adcf28b934408aa2e07871092302bf9e6dcccf61e99a22757f188acec6a
+sqlite3,sqlite3,3.34.1,b015c653e9edbde4240cde52ab9bf52a44ff081884b0887688e221420a739c7c
+sqlite3,sqlite3,3.40.1,ee83506827e8fa7ebf75e717be74c501eb0801542571970f3d909deaf645311f
+sqlite3,sqlite3,3.46.1,c9386c8548617df170bd18e55449cbd7db8074baa14ed53df89e3bce17b9a762

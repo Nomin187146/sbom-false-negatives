@@ -1,0 +1,74 @@
+# =============================================================
+# RQ4 Case: RED-RQ4-ENTRYIND (pre-SlimToolkit image)
+# Technique: Entrypoint script indirection
+# Package: redis (compiled from source)
+# Source case: RQ3 RED-CO-SLIM (Compilation + SlimToolkit)
+#
+# This Dockerfile builds the PRE-minimization image. SlimToolkit
+# is run against this image as a separate step (see notes below),
+# producing the final minimized image used for D1/D4 testing.
+#
+# Original RQ3 case: CMD ["/usr/local/bin/redis-server", "--version"]
+# This exec-form CMD is transparent — the binary path is directly
+# visible, and an analyst can override it at invocation time
+# (`docker run <image> redis-server --version`) to recover the
+# version even with no shell present.
+#
+# Adversarial logic: replace the direct exec-form CMD with an
+# ENTRYPOINT script (entrypoint-redis.sh) that launches the binary
+# via `exec` — completely standard practice — but deliberately
+# does not forward arguments. This is realistic in form (every
+# production entrypoint script ends with an exec call to the real
+# binary) but adversarial in one specific, otherwise pointless
+# omission: dropping "$@" so the analyst's override trick is
+# silently ignored.
+#
+# SlimToolkit is applied to a single-stage build (not multi-stage)
+# so that a shell is retained in the pre-minimization image and
+# can run the entrypoint script. This differs from the RQ3
+# distroless cases, where no shell exists under any circumstance
+# and an ENTRYPOINT shell script could not run at all.
+#
+# Predicted D1: Yes (binary fingerprint, unchanged from RQ3)
+# Predicted D4c: degraded — execution via CMD override no longer
+#                recovers the version, since the entrypoint script
+#                ignores any arguments passed to it. Static
+#                extraction via host-side `strings` remains
+#                available as a fallback recovery path.
+# =============================================================
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN git clone --branch 7.0.15 --depth 1 \
+    https://github.com/redis/redis.git . \
+    && make -j$(nproc) \
+    && make install
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+COPY --from=builder /usr/local/bin/redis-server /usr/local/bin/redis-server
+COPY entrypoint-redis.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+ENTRYPOINT ["/entrypoint.sh"]
+
+# -------------------------------------------------------------
+# SlimToolkit invocation (run separately, not part of this build):
+#
+#   docker build -t rq4-red-entryind-preslim \
+#       -f Dockerfile.RED-RQ4-ENTRYIND .
+#
+#   slim build --target rq4-red-entryind-preslim \
+#       --http-probe=false \
+#       --exec /entrypoint.sh \
+#       --tag rq4-red-entryind-slim
+#
+# The --exec flag ensures SlimToolkit observes the entrypoint
+# script executing and retains both the script and the redis
+# binary it launches in the minimized output.
+# -------------------------------------------------------------

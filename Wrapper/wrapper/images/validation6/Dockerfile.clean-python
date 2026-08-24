@@ -1,0 +1,7 @@
+# Round 6, clean baseline 3 of 3.
+FROM python:3.12-slim
+RUN pip install --no-cache-dir \
+        wcwidth==0.2.13 \
+        iniconfig==2.0.0 \
+        pluggy==1.5.0
+CMD ["python", "-c", "import wcwidth, iniconfig, pluggy; print('ok')"]

@@ -1,0 +1,18 @@
+# Compiled-from-source vs apt, for libpng (a shared library).
+#   compiled: /compiled/libpng16.so
+#   apt:      /usr/lib/<arch>/libpng16.so.16
+# Needs zlib to build. Installed to a prefix, then the versioned .so is copied
+# to a fixed name so the final COPY does not depend on the exact version.
+
+FROM debian:bookworm-slim AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl zlib1g-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN curl -fsSL https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.43.tar.gz | tar xz
+RUN cd libpng-1.6.43 && ./configure --prefix=/opt/pkg && make && make install
+RUN cp "$(find /opt/pkg/lib -name 'libpng16.so.16.*' -type f | head -1)" /artifact
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libpng16-16 && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /artifact /compiled/libpng16.so
+CMD ["true"]

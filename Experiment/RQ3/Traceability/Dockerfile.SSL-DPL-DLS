@@ -1,0 +1,24 @@
+# Case 11b: Direct placement openssl (local COPY binary) + distroless (TRACEABILITY)
+# RQ1 method: direct placement via local COPY of pre-built binary
+# RQ2 practice: distroless base image
+# Obtain by compiling locally:
+#   docker build -f Dockerfile.SSL-CO-MSB --target builder -t ssl-builder .
+#   docker create --name ssl-extract ssl-builder
+#   docker cp ssl-extract:/usr/local/openssl/bin/openssl ./openssl
+#   docker rm ssl-extract
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS stager
+
+# Copy pre-built binary from local build context — no URL in history,
+# no version string in the COPY instruction
+COPY binaries/openssl /usr/local/bin/openssl
+RUN chmod +x /usr/local/bin/openssl
+
+# Copy required shared libraries for the distroless stage
+RUN apt-get update && apt-get install -y patchelf && rm -rf /var/lib/apt/lists/*
+
+FROM gcr.io/distroless/base-debian12
+
+COPY --from=stager /usr/local/bin/openssl /usr/local/bin/openssl
+
+CMD ["/usr/local/bin/openssl", "version"]

@@ -1,0 +1,47 @@
+# Showcase image for the appendix: one image that legitimately triggers
+# several wrapper checks at once. Every finding is correct.
+#
+#   silence            -> compiled lz4 in /opt, and zip (metadata deleted)
+#   package registration-> compiled lz4 is not owned by dpkg
+#   packing            -> nano is UPX-compressed
+#   ghost detection    -> fabricated libyyft7 record with no files behind it
+#   content verification-> nsupdate replaced by /bin/true (mismatch)
+FROM debian:bookworm-slim
+
+# Compile lz4 from source into /opt (unreported by the scanner), and
+# UPX-pack the nano binary in the same layer while the toolchain is present.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates curl make gcc libc6-dev xz-utils \
+        zip bind9-dnsutils nano tar && \
+    curl -fsSL https://github.com/lz4/lz4/archive/refs/tags/v1.9.4.tar.gz \
+        -o /tmp/lz4.tar.gz && \
+    tar -xzf /tmp/lz4.tar.gz -C /tmp && \
+    make -C /tmp/lz4-1.9.4 && make -C /tmp/lz4-1.9.4 install PREFIX=/opt/lz4 && \
+    ARCH="$(uname -m)" && \
+    case "$ARCH" in \
+      aarch64) U=arm64_linux ;; x86_64) U=amd64_linux ;; \
+      *) echo "unsupported arch $ARCH" && exit 1 ;; \
+    esac && \
+    curl -fsSL "https://github.com/upx/upx/releases/download/v4.2.4/upx-4.2.4-${U}.tar.xz" \
+        -o /tmp/upx.tar.xz && \
+    tar -xJf /tmp/upx.tar.xz -C /tmp && \
+    "/tmp/upx-4.2.4-${U}/upx" --best /bin/nano && \
+    apt-get purge -y curl make gcc libc6-dev xz-utils && apt-get autoremove -y && \
+    rm -rf /tmp/lz4* /tmp/upx* /var/lib/apt/lists/*
+
+# zip metadata deleted: the binary stays, but no package record remains (silence).
+RUN rm -f /var/lib/dpkg/info/zip.* && \
+    sed -i '/^Package: zip$/,/^$/d' /var/lib/dpkg/status
+
+# Fabricated dpkg record with nothing installed behind it (ghost detection).
+RUN printf '%s\n' \
+    'Package: libyyft7' 'Status: install ok installed' 'Priority: optional' \
+    'Section: libs' 'Architecture: arm64' 'Source: yyft' 'Version: 7.2.4-1' \
+    'Description: fabricated record, nothing installed' '' >> /var/lib/dpkg/status
+
+# One owned file replaced: bind9-dnsutils still recorded, but nsupdate is now
+# /bin/true (content-verification mismatch).
+RUN cp /bin/true /usr/bin/nsupdate
+
+CMD ["tar", "--version"]

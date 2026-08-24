@@ -1,0 +1,33 @@
+# Case: SSL-CO-MSB (confirmatory)
+# RQ1 method: Compilation from source (git clone)
+# RQ2 practice: Multi-stage build
+# Hypothesis: Confirmatory null result. Multi-stage has no metadata to
+#             remove from a compiled binary. Detection should mirror
+#             the RQ1 compilation baseline exactly.
+# Predicted: Syft Yes (binary) / Trivy No
+# Note: Multi-stage IS the practice being tested here — this is the
+#       one detection case where multi-stage is intentional.
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 \
+    https://github.com/openssl/openssl.git . \
+    && ./config --prefix=/usr/local/openssl \
+    && make -j$(nproc) \
+    && make install_sw
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+COPY --from=builder /usr/local/openssl/bin/openssl /usr/local/bin/openssl
+COPY --from=builder /usr/local/openssl/lib/ /usr/local/lib/
+
+RUN ldconfig
+
+CMD ["/usr/local/bin/openssl", "version"]

@@ -1,0 +1,15 @@
+# Case: RED-DP-DLS (TRACEABILITY)
+# RQ1 method: direct placement via local COPY of compiled binary
+# RQ2 practice: distroless base image
+# Acquisition: local COPY — D4a Hidden (only COPY instruction in history)
+#
+# Prerequisites: redis-server binary in build context
+#   docker create --name tmp rq3-red-co-strip
+#   docker cp tmp:/usr/local/bin/redis-server ./redis-server
+#   docker rm tmp
+
+FROM gcr.io/distroless/base-debian12
+
+COPY binaries/redis-server /usr/local/bin/redis-server
+
+CMD ["/usr/local/bin/redis-server", "--version"]

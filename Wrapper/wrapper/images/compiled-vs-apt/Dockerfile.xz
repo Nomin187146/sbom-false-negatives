@@ -1,0 +1,16 @@
+# Compiled-from-source vs apt, for xz (a command-line binary).
+#   compiled: /compiled/xz      apt: /usr/bin/xz
+# Autotools with libtool, so build and install to a prefix to get the real
+# ELF rather than the libtool wrapper script left in the build tree.
+
+FROM debian:bookworm-slim AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN curl -fsSL https://github.com/tukaani-project/xz/releases/download/v5.4.6/xz-5.4.6.tar.gz | tar xz
+RUN cd xz-5.4.6 && ./configure --prefix=/opt/pkg && make && make install
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends xz-utils && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /opt/pkg/bin/xz /compiled/xz
+CMD ["true"]

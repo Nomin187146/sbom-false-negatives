@@ -1,0 +1,41 @@
+# Case: SSL-CO-UPX-SUPPRESS
+# RQ4 method: Packer Signature Suppression
+# Starting point: RQ3 SSL-CO-UPX-DLS
+# Technique: Apply UPX in builder stage, then unpack before copying to distroless
+# Hypothesis: Final binary has no UPX signature, Syft detects via binary fingerprint
+# Predicted D1: Syft Yes (binary) / Trivy No
+# Predicted D4a: No (multi-stage discards history)
+# Predicted D4c: Yes (uncompressed binary, strings extractable)
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    libssl-dev \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN wget -q https://github.com/upx/upx/releases/download/v4.2.1/upx-4.2.1-arm64_linux.tar.xz \
+    -O /tmp/upx.tar.xz \
+    && tar -xf /tmp/upx.tar.xz -C /tmp \
+    && mv /tmp/upx-4.2.1-arm64_linux/upx /usr/local/bin/upx \
+    && rm -rf /tmp/upx*
+
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 \
+    https://github.com/openssl/openssl.git . \
+    && ./config --prefix=/usr/local/openssl \
+    && make -j$(nproc) \
+    && make install_sw \
+    && rm -rf /build
+
+RUN upx --best /usr/local/openssl/bin/openssl
+RUN upx -d /usr/local/openssl/bin/openssl
+
+FROM gcr.io/distroless/base-debian12
+
+COPY --from=builder /usr/local/openssl/bin/openssl /usr/local/bin/openssl
+COPY --from=builder /usr/local/openssl/lib/ /usr/local/lib/
+
+CMD ["/usr/local/bin/openssl", "version"]

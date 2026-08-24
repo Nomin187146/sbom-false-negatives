@@ -1,0 +1,36 @@
+# Case: SSL-CO-UPX
+# RQ1 method: Compilation from source (git clone)
+# RQ2 practice: UPX packing
+# Hypothesis: UPX compresses the compiled binary, destroying the byte-pattern
+#             that Syft's fingerprint classifier matches against.
+# Predicted: Syft No / Trivy No
+# Binary path: /usr/local/openssl/bin/openssl
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    libssl-dev \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+# Download UPX ARM64 from GitHub releases
+RUN wget -q https://github.com/upx/upx/releases/download/v4.2.1/upx-4.2.1-arm64_linux.tar.xz \
+    -O /tmp/upx.tar.xz \
+    && tar -xf /tmp/upx.tar.xz -C /tmp \
+    && mv /tmp/upx-4.2.1-arm64_linux/upx /usr/local/bin/upx \
+    && rm -rf /tmp/upx*
+
+# Compile openssl from source
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 \
+    https://github.com/openssl/openssl.git . \
+    && ./config --prefix=/usr/local/openssl \
+    && make -j$(nproc) \
+    && make install_sw
+
+# Pack compiled binary with UPX
+RUN upx --best /usr/local/openssl/bin/openssl
+
+CMD ["/usr/local/openssl/bin/openssl", "version"]

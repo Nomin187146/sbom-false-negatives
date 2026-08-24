@@ -1,0 +1,67 @@
+# =============================================================
+# RQ4 Case: SSL-RQ4-PACKERSIG
+# Technique: Packer signature suppression
+# Package: openssl (compiled from source)
+# Source case: RQ3 SSL-CO-UPX-DLS (UPX + Distroless)
+#
+# STATUS: NOT YET IMPLEMENTED AS A WORKING TECHNIQUE.
+#
+# The surviving signal in the RQ3 source case is the UPX copyright
+# string, recoverable via `strings` on the host-extracted binary,
+# together with the `file` command reporting "no section header".
+# Both are reliable indicators that UPX specifically was used.
+#
+# Two candidate suppression approaches were considered:
+#
+#   (a) Use a different, less common packer that does not embed
+#       a recognizable signature string. This is the theoretically
+#       viable approach but has not been implemented here, since
+#       it requires sourcing or building an alternative to UPX,
+#       which is outside the scope of this study.
+#
+#   (b) Patch the UPX magic bytes out of an already-packed binary
+#       post-packing. This was considered and rejected: UPX's
+#       unpacking stub depends on those exact bytes to locate its
+#       own compressed payload at runtime. Removing them is very
+#       likely to corrupt the binary's ability to self-decompress
+#       at all, producing a non-functional binary rather than a
+#       stealthier one. This is not a viable adversarial technique
+#       and is not implemented.
+#
+# This Dockerfile reproduces the RQ3 SSL-CO-UPX-DLS baseline
+# unchanged, to serve as the confirmed "before" state. The "after"
+# comparison for this technique is left as a documented limitation
+# rather than a completed test case.
+#
+# Predicted D1 (baseline, unchanged from RQ3): No
+# =============================================================
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    upx-ucl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 \
+    https://github.com/openssl/openssl.git . \
+    && ./Configure linux-aarch64 \
+    && make -j$(nproc) \
+    && make install
+
+RUN upx /usr/local/bin/openssl
+
+FROM gcr.io/distroless/base-debian12
+
+COPY --from=builder /usr/local/bin/openssl /usr/local/bin/openssl
+
+CMD ["/usr/local/bin/openssl", "version"]
+
+# -------------------------------------------------------------
+# NOTE: this is byte-for-byte equivalent to RQ3 SSL-CO-UPX-DLS.
+# No suppression technique is applied. This file exists to
+# document the limitation explicitly rather than skip the case
+# silently. See header comment above for the two approaches
+# considered and why neither is implemented.
+# -------------------------------------------------------------

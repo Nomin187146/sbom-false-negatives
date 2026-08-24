@@ -1,0 +1,34 @@
+# Case: SSL-CO-STRIP-DLS (COMPOSED)
+# RQ1 method: Compilation from source (git clone)
+# RQ2 practices: Binary stripping + Distroless
+# Hypothesis: Strip does not affect detection or exec-form CMD execution.
+#             Version string survives stripping and is recoverable by both
+#             execution and static strings. Outcome largely predictable
+#             from pairwise results; included for completeness.
+# Predicted D1: Syft Yes (binary) / Trivy No
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d AS builder
+
+RUN apt-get update && apt-get install -y \
+    git \
+    build-essential \
+    libssl-dev \
+    binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN git clone --branch openssl-3.0.17 --depth 1 \
+    https://github.com/openssl/openssl.git . \
+    && ./config --prefix=/usr/local/openssl \
+    && make -j$(nproc) \
+    && make install_sw
+
+# Strip the compiled binary
+RUN strip /usr/local/openssl/bin/openssl
+
+FROM gcr.io/distroless/base-debian12
+
+COPY --from=builder /usr/local/openssl/bin/openssl /usr/local/bin/openssl
+COPY --from=builder /usr/local/openssl/lib/ /usr/local/lib/
+
+CMD ["/usr/local/bin/openssl", "version"]

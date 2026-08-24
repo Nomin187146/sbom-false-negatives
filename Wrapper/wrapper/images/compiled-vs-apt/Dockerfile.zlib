@@ -1,0 +1,22 @@
+# Compiled-from-source vs apt, for zlib (a shared library).
+#
+# The builder stage compiles upstream zlib with default settings. The final
+# stage installs the distribution's apt build of the same library. The image
+# then holds both:
+#   compiled:  /compiled/libz.so
+#   apt:       /usr/lib/<arch>/libz.so.1  (resolve with: dpkg -L zlib1g | grep libz.so)
+#
+# This is the case the content check actually targets: a binary compiled
+# outside any package manager, checked against the distribution reference.
+
+FROM debian:bookworm-slim AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN curl -fsSL https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz | tar xz
+RUN cd zlib-1.3.1 && ./configure && make
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends zlib1g && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /src/zlib-1.3.1/libz.so.1.3.1 /compiled/libz.so
+CMD ["true"]

@@ -1,0 +1,24 @@
+# Case: SSL-DP-STRIP
+# RQ1 method: Direct placement (local COPY of compiled binary)
+# RQ2 practice: Binary stripping
+# Hypothesis: Same uncertainty as SSL-CO-STRIP. Starting byte content
+#             of placed binary may differ from locally compiled binary.
+# Predicted: Syft Uncertain / Trivy No
+# Binary path: /usr/local/bin/openssl
+#
+# Prerequisites: same as SSL-DP-UPX — extract openssl binary first.
+
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && apt-get install -y \
+    binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Place pre-built binary directly (no compilation)
+COPY binaries/openssl /usr/local/bin/openssl
+RUN chmod +x /usr/local/bin/openssl
+
+# Strip the placed binary
+RUN strip /usr/local/bin/openssl
+
+CMD ["/usr/local/bin/openssl", "version"]

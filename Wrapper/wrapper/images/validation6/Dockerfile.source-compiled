@@ -1,0 +1,13 @@
+# Round 6, seeded: built from source, no package manager, installed to /opt.
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates curl make gcc libc6-dev tar && \
+    curl -fsSL https://github.com/lz4/lz4/archive/refs/tags/v1.9.4.tar.gz \
+        -o /tmp/lz4.tar.gz && \
+    tar -xzf /tmp/lz4.tar.gz -C /tmp && \
+    make -C /tmp/lz4-1.9.4 && \
+    make -C /tmp/lz4-1.9.4 install PREFIX=/opt/lz4 && \
+    apt-get purge -y curl make gcc libc6-dev && apt-get autoremove -y && \
+    rm -rf /tmp/lz4* /var/lib/apt/lists/*
+CMD ["tar", "--version"]

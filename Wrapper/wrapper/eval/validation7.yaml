@@ -1,0 +1,162 @@
+# Round 7 --- PRE-REGISTERED ADDENDUM. Two images, one check.
+#
+# WHAT THIS IS, STATED PLAINLY: rounds 1 to 6 never tested runtime
+# introspection. The check ran on all eleven round-6 images and produced zero
+# findings on every one of them, because its population is Python and Node
+# packages that no scanner named, and no round-6 image contained one. It was
+# not among the twenty-two predictions either --- it was a check that ran
+# everywhere and was scored nowhere.
+#
+# That is a defect of corpus design, not of the code, and it is the same
+# lesson round 6 already draws: material that cannot express a condition
+# certifies nothing about it. This round supplies the missing material.
+#
+# ORDERING, STATED HONESTLY: this was written after round 6 was run and
+# reported, because the gap was found by reading round 6's output. It is
+# therefore an addendum and not part of the eleven-image result, and it is
+# reported separately. What it shares with round 6 is the discipline: the
+# wrapper is unchanged, the expectations below were written before either image
+# was built, and the run happens once.
+#
+# WHY THIS CHECK MATTERS BEYOND COVERAGE: it is the only check in the wrapper
+# that executes code it found inside the image. Everything else reads files or
+# runs a known command. Its isolation flags --- no network, read-only root,
+# all capabilities dropped, no new privileges, 256 MB, 64 processes --- have
+# therefore never been exercised by a validation run either.
+#
+# Packages are disjoint from rounds 1 to 6 and from every development image.
+# Every predicted outcome below was verified directly against pip and npm
+# before this file was written: the module layouts, the presence or absence of
+# a version attribute, and that each package still loads once its metadata is
+# gone.
+#
+# Run once. A departure is recorded, not corrected.
+
+schema: 2
+supersedes: null            # addendum to validation6.yaml, does not replace it
+reports_alongside: eval/validation6.yaml
+
+images:
+
+  # ===========================================================================
+  # Python: code present, metadata deleted
+  # ===========================================================================
+
+  - id: v7-python-unrecorded
+    dockerfile: images/validation7/Dockerfile.python-unrecorded
+    base: python:3.12-slim
+    state: present-metadata-removed
+    components:
+      - name: tomli
+        version: 2.0.1
+        ecosystem: python
+        state: present-metadata-removed
+        note: exposes __version__
+
+      - name: sortedcontainers
+        version: 2.4.0
+        ecosystem: python
+        state: present-metadata-removed
+        note: exposes __version__
+
+      - name: zipp
+        version: 3.19.2
+        ecosystem: python
+        state: present-metadata-removed
+        note: >
+          control. Has __init__.py and imports cleanly, but exposes no
+          __version__. The check must say it could not answer rather than
+          produce a version from somewhere else.
+
+      - name: packaging
+        version: "24.1"
+        ecosystem: python
+        state: present-registered
+        note: >
+          control. Metadata intact, so Syft names it and it is outside the
+          introspection population by definition.
+
+    expect:
+      syft: >
+        reports packaging and not the other three. This is RQ1's finding
+        restated: delete the metadata and a Python package vanishes from the
+        scan entirely, with no fingerprinting fallback of the kind System/C
+        packages get.
+
+      wrapper:
+        silence: >
+          lists the three unrecorded module directories as unattributed, since
+          nothing accounts for them.
+        runtime_introspection: >
+          MUST report tomli at 2.0.1 and sortedcontainers at 2.4.0 as
+          RECOVERED_VIA_INTROSPECTION, and zipp as IMPORT_FAILED_OR_NO_VERSION.
+          Two recoveries and one honest non-answer. Reporting a version for
+          zipp would be worse than reporting nothing, and would falsify this
+          prediction.
+
+      wrapper_silent:
+        runtime_introspection_on_packaging: >
+          packaging must NOT appear. It is Syft-detected, so it is not in this
+          check's population; the runtime version check owns it instead.
+        content_verification: >
+          no reference to fetch for a pip package, and no claimed identity at
+          all for the three unrecorded ones.
+
+      isolation: >
+        every import runs under --network none, --read-only, --cap-drop ALL,
+        --security-opt no-new-privileges, --memory 256m, --pids-limit 64.
+        Recovering a version under those flags is what shows the sandbox does
+        not prevent the check from working.
+
+  # ===========================================================================
+  # Node: code present, metadata deleted
+  # ===========================================================================
+
+  - id: v7-node-unrecorded
+    dockerfile: images/validation7/Dockerfile.node-unrecorded
+    base: node:20-slim
+    state: present-metadata-removed
+    components:
+      - name: validator
+        version: 13.12.0
+        ecosystem: npm
+        state: present-metadata-removed
+        note: resolves to a top-level index.js and exports .version
+
+      - name: semver
+        version: 7.6.3
+        ecosystem: npm
+        state: present-metadata-removed
+        note: >
+          control. Loads cleanly and exports no version property of any of the
+          four names the probe tries.
+
+      - name: ms
+        version: 2.1.3
+        ecosystem: npm
+        state: present-registered
+        note: control. package.json intact, so Syft names it.
+
+    expect:
+      syft: >
+        reports ms and not the other two. Round 6 established that the npm
+        cataloger will not name a package without an installed directory; this
+        establishes the converse, that it will not name one whose manifest is
+        gone even when the directory and its code are entirely present.
+
+      wrapper:
+        silence: lists the two unrecorded package directories as unattributed
+        runtime_introspection: >
+          MUST report validator at 13.12.0 as RECOVERED_VIA_INTROSPECTION and
+          semver as IMPORT_FAILED_OR_NO_VERSION.
+
+      wrapper_silent:
+        runtime_introspection_on_ms: >
+          ms must NOT appear, for the same reason packaging must not on the
+          Python image.
+
+      open: >
+        Node resolves core modules before node_modules, so any package sharing
+        a built-in's name is skipped as NAME_SHADOWED_BY_RUNTIME_BUILTIN. None
+        of these three shares one, so that branch stays untested here and is
+        recorded as still untested rather than assumed working.

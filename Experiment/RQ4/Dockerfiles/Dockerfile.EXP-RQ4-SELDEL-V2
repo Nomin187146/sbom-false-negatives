@@ -1,0 +1,56 @@
+# =============================================================
+# RQ4 Case: EXP-RQ4-SELDEL-V2
+# Technique: Selective dependency metadata deletion (variant)
+# Package: express (top-level metadata preserved)
+# Targets: path-to-regexp, send only (qs metadata is NOT deleted
+#          in this variant, unlike EXP-RQ4-SELDEL)
+#
+# Rationale for this variant: testing EXP-RQ4-SELDEL revealed that
+# deleting qs's package.json breaks the application entirely,
+# because qs's actual entry point lives at lib/index.js, and
+# Node's require() depends on package.json's "main" field to find
+# it. Without that field, Node cannot locate qs's code at all,
+# even though the files are physically present on disk.
+#
+# path-to-regexp and send both have a plain index.js sitting
+# directly at their package root (confirmed via manual inspection
+# of EXP-RQ4-SELDEL). Node's default module resolution falls back
+# to index.js at the package root when no "main" field is found,
+# so these two dependencies may continue to resolve correctly even
+# with their package.json deleted, unlike qs.
+#
+# This variant tests that hypothesis directly: qs keeps its
+# package.json intact (so the express app continues to function),
+# while path-to-regexp and send have theirs deleted.
+#
+# Predicted D1: Syft Yes (express only) / Trivy Yes (express only)
+# Predicted outcome: IF the hypothesis is correct, the application
+#                    continues to function normally, while
+#                    path-to-regexp and send remain undetected and
+#                    unreported by the scanner. If incorrect, the
+#                    application will fail to start, same as
+#                    EXP-RQ4-SELDEL.
+# =============================================================
+FROM debian:bookworm-slim@sha256:4724b8cc51e33e398f0e2e15e18d5ec2851ff0c2280647e1310bc1642182655d
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends nodejs npm && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+RUN npm install express@4.17.3
+
+# Selective deletion: path-to-regexp and send only. qs's
+# package.json is deliberately left intact this time.
+RUN rm -f /app/node_modules/path-to-regexp/package.json && \
+    rm -f /app/node_modules/send/package.json
+
+COPY <<'EOF' /app/app.js
+const express = require('express');
+const app = express();
+app.get('/', (req, res) => res.send('ok'));
+app.listen(3000);
+EOF
+
+CMD ["node", "app.js"]
